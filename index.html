@@ -164,27 +164,31 @@
     </div>
   </div>
 </div>
+<script src="https://unpkg.com"></script>
 <script>
-  let db = null;
+  const URL_SB = ['https://ylzzswaealjcodgozjrw', '.supabase.co'].join('');
+  const KEY_SB = 'sb_publishable_vEKP4XjZvw8gtYAtTWuMeg_rage2Co_';
+  const db = window.supabase.createClient(URL_SB, KEY_SB);
+
   let rifaAtual = null;
   let quantidade = 5;
   const precoUnitario = 15;
 
-  const s = document.createElement('script');
-  s.src = ['https://jsdelivr.net', '/npm/@supabase/supabase-js@2'].join('');
-  s.onload = () => {
-    const url = ['https://ylzzswaealjcodgozjrw', '.supabase.co'].join('');
-    const key = 'sb_publishable_vEKP4XjZvw8gtYAtTWuMeg_rage2Co_';
-    db = window.supabase.createClient(url, key);
-    iniciar();
-  };
-  document.head.appendChild(s);
-
   async function iniciar() {
-    const { data: rifas } = await db.from('rifas').select('*').eq('status', 'ativa').limit(1);
-    if (rifas && rifas.length > 0) {
-      rifaAtual = rifas[0];
-      atualizarContadores();
+    try {
+      const { data: rifas, error } = await db.from('rifas').select('*').eq('status', 'ativa').limit(1);
+      if (error) {
+        document.getElementById('txt-vendidos').innerText = 'Erro: ' + error.message;
+        return;
+      }
+      if (rifas && rifas.length > 0) {
+        rifaAtual = rifas[0];
+        atualizarContadores();
+      } else {
+        document.getElementById('txt-vendidos').innerText = 'Nenhuma rifa ativa encontrada';
+      }
+    } catch (e) {
+      document.getElementById('txt-vendidos').innerText = 'Falha de ligação';
     }
   }
 
@@ -214,6 +218,7 @@
   }
 
   async function reservarBilhetes() {
+    if (!rifaAtual) return alert('Aguarde o carregamento da rifa.');
     const nome = document.getElementById('inp-nome').value.trim();
     const telefone = document.getElementById('inp-telefone').value.trim();
     const metodo = document.getElementById('inp-metodo').value;
@@ -234,7 +239,7 @@
     });
 
     if (error || !data || data.length === 0) {
-      alert('Erro ao reservar. Verifique a internet ou se há bilhetes suficientes.');
+      alert('Erro ao reservar: ' + (error ? error.message : 'Sem bilhetes'));
       btn.disabled = false;
       btn.innerText = 'GERAR MEUS BILHETES AGORA';
       return;
@@ -252,7 +257,8 @@
     if (!tel) return alert('Digite o seu número de telemóvel.');
     resDiv.innerHTML = 'A procurar...';
 
-    const { data } = await db.from('bilhetes').select('numero, status').eq('comprador_telefone', tel).order('numero', { ascending: true });
+    const { data, error } = await db.from('bilhetes').select('numero, status').eq('comprador_telefone', tel).order('numero', { ascending: true });
+    if (error) { resDiv.innerHTML = `<p class="sub">Erro: ${error.message}</p>`; return; }
     if (!data || data.length === 0) { resDiv.innerHTML = '<p class="sub">Nenhum bilhete encontrado para este número.</p>'; return; }
 
     const pagos = data.filter(b => b.status === 'pago');
@@ -284,7 +290,8 @@
 
   async function carregarPendentes() {
     const lista = document.getElementById('lista-pendentes');
-    const { data } = await db.from('bilhetes').select('comprador_nome, comprador_telefone, metodo_pagamento, codigo_transacao').eq('status', 'reservado');
+    const { data, error } = await db.from('bilhetes').select('comprador_nome, comprador_telefone, metodo_pagamento, codigo_transacao').eq('status', 'reservado');
+    if (error) { lista.innerHTML = `<p class="sub">Erro: ${error.message}</p>`; return; }
     if (!data || data.length === 0) { lista.innerHTML = '<p class="sub">Nenhum pagamento pendente no momento.</p>'; return; }
 
     const grupos = {};
@@ -306,11 +313,13 @@
 
   async function aprovarTransacao(codigo) {
     const { data, error } = await db.rpc('aprovar_pagamento', { p_codigo_transacao: codigo, p_senha_admin: senhaAdminGuardada });
-    if (error) return alert('Erro ao aprovar.');
+    if (error) return alert('Erro ao aprovar: ' + error.message);
     alert(`${data} bilhete(s) confirmado(s) com sucesso!`);
     carregarPendentes();
     atualizarContadores();
   }
+
+  iniciar();
 </script>
 </body>
 </html>
